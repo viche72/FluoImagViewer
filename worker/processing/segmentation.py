@@ -6,6 +6,7 @@ from typing import List, Tuple
 
 import cv2
 import numpy as np
+from scipy.ndimage import distance_transform_edt
 from skimage import exposure, filters, io, morphology, segmentation, util
 
 
@@ -25,7 +26,11 @@ def load_stack(input_dir: Path) -> List[np.ndarray]:
         if image.ndim == 3 and image.shape[-1] > 1:
             # convert to grayscale using mean to simplify segmentation
             image = image.mean(axis=-1)
-        images.append(util.img_as_float(image))
+        # Ensure proper normalization to [0,1] range
+        image = util.img_as_float(image)
+        if image.max() > 1.0:
+            image = image / image.max()
+        images.append(image)
     if not images:
         raise FileNotFoundError('No supported images in input directory.')
     return images
@@ -37,7 +42,7 @@ def segment_image(image: np.ndarray) -> SegmentationResult:
     gradient = filters.sobel(equalized)
     markers = morphology.label(equalized > equalized.mean())
     labeled = segmentation.watershed(gradient, markers)
-    distance = morphology.distance_transform_edt(labeled > 0)
+    distance = distance_transform_edt(labeled > 0)
     mask = labeled > 0
     return SegmentationResult(mask=mask.astype(np.uint8), distance=distance, labeled=labeled)
 

@@ -24,10 +24,36 @@ async function saveFiles(files: File[], destination: string) {
 
 function runWorker(jobId: string, uploadDir: string, resultDir: string) {
   const pythonExecutable = process.env.WORKER_PYTHON ?? 'python';
+  const workingDir = process.cwd();
+  
+  console.log(`Starting worker for job ${jobId}`);
+  console.log(`Python executable: ${pythonExecutable}`);
+  console.log(`Working directory: ${workingDir}`);
+  console.log(`Upload dir: ${uploadDir}`);
+  console.log(`Result dir: ${resultDir}`);
+  
   const child = spawn(pythonExecutable, ['-m', 'worker.cli', '--job-id', jobId, '--input', uploadDir, '--output', resultDir], {
+    cwd: workingDir,
     detached: true,
-    stdio: 'ignore'
+    stdio: ['ignore', 'pipe', 'pipe']
   });
+  
+  child.stdout?.on('data', (data) => {
+    console.log(`Worker stdout: ${data}`);
+  });
+  
+  child.stderr?.on('data', (data) => {
+    console.error(`Worker stderr: ${data}`);
+  });
+  
+  child.on('error', (error) => {
+    console.error(`Worker process error: ${error}`);
+  });
+  
+  child.on('exit', (code) => {
+    console.log(`Worker process exited with code: ${code}`);
+  });
+  
   child.unref();
 }
 

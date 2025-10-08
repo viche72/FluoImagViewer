@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timezone
 
 import numpy as np
+from skimage import io as skio
 
 from .config import WorkerConfig
 from .processing.metrics import (
@@ -40,6 +41,10 @@ def analyze(config: WorkerConfig) -> dict:
             np.zeros_like(normalized),
         ])
         np.save(overlay_dir / f'overlay_{idx:03d}.npy', overlay)
+        
+        # Also save as PNG for web display
+        overlay_uint8 = (overlay * 255).astype(np.uint8)
+        skio.imsave(overlay_dir / f'overlay_{idx:03d}.png', overlay_uint8)
 
     metrics_csv = config.output_dir / 'metrics.csv'
     export_metrics_csv(metrics, metrics_csv)
