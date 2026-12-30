@@ -44,7 +44,7 @@ bash scripts/bootstrap_worker.sh
 pwsh scripts/bootstrap_worker.ps1
 ```
 
-This creates `worker/.venv` and installs the required scientific stack (`numpy`, `pandas`, `scikit-image`, `opencv-python-headless`).
+This creates `worker/.venv` and installs the required scientific stack (`numpy`, `pandas`, `scikit-image`).
 
 ### Configure environment variables
 

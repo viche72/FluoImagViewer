@@ -4,10 +4,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Tuple
 
-import cv2
 import numpy as np
 from scipy.ndimage import distance_transform_edt
-from skimage import exposure, filters, io, morphology, segmentation, util
+from skimage import filters, io, measure, morphology, segmentation, util
+
+
+SMOOTHING_SIGMA = 1.0
+MIN_OBJECT_PIXELS = 30
+MIN_PEAK_HEIGHT = 1.0
 
 
 @dataclass
@@ -37,14 +41,33 @@ def load_stack(input_dir: Path) -> List[np.ndarray]:
 
 
 def segment_image(image: np.ndarray) -> SegmentationResult:
-    blurred = cv2.GaussianBlur(image.astype(np.float32), (5, 5), 0)
-    equalized = exposure.equalize_adapthist(blurred)
-    gradient = filters.sobel(equalized)
-    markers = morphology.label(equalized > equalized.mean())
-    labeled = segmentation.watershed(gradient, markers)
-    distance = distance_transform_edt(labeled > 0)
-    mask = labeled > 0
-    return SegmentationResult(mask=mask.astype(np.uint8), distance=distance, labeled=labeled)
+    """Separate bright cells from background, then split touching cells.
+
+    Labels are 0 for background and 1..N for cells.
+    """
+    smoothed = filters.gaussian(image.astype(np.float32), sigma=SMOOTHING_SIGMA)
+    if np.ptp(smoothed) < 1e-6:
+        # A blank frame has no foreground, and Otsu is undefined for it.
+        empty = np.zeros(image.shape, dtype=np.int32)
+        return SegmentationResult(
+            mask=empty.astype(np.uint8), distance=empty.astype(float), labeled=empty
+        )
+
+    foreground = smoothed > filters.threshold_otsu(smoothed)
+    regions = measure.label(foreground)
+    sizes = np.bincount(regions.ravel())
+    keep = sizes >= MIN_OBJECT_PIXELS
+    keep[0] = False
+    foreground = keep[regions]
+
+    distance = distance_transform_edt(foreground)
+    # One marker per cell centre; small bumps in the distance map are ignored so
+    # that a single cell is not split into fragments.
+    markers = measure.label(morphology.h_maxima(distance, MIN_PEAK_HEIGHT))
+    labeled = segmentation.watershed(-distance, markers, mask=foreground)
+    return SegmentationResult(
+        mask=foreground.astype(np.uint8), distance=distance, labeled=labeled
+    )
 
 
 def process_stack(images: List[np.ndarray]) -> Tuple[List[SegmentationResult], np.ndarray]:
