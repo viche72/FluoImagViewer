@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 worker/.venv/
 *.log
+
+# Visual Studio
+.vs/
